@@ -1,5 +1,5 @@
 // @description Moves the people you pick (up to 5) to the voice channel you join / يسحب اللي تحددهم (5 كحد أقصى) للروم الصوتي اللي تدخله
-// @version 1.0.0
+// @version 1.0.1
 // @author 9at & Claude
 // @permissions gateway discord-read discord-write
 // @platform desktop
@@ -221,7 +221,7 @@
   // The menu doesn't say what kind of channel it is on, so read them from Discord's cache
   async function loadChannels() {
     const found = await phoenix.stores.sql(
-      "SELECT substr(k, instr(k, ':') + 1) AS id FROM channels WHERE json_extract(CAST(v AS TEXT), '$.type') IN (2, 13)");
+      "SELECT ltrim(substr(k, instr(k, ':') + 1), '0') AS id FROM channels WHERE json_extract(CAST(v AS TEXT), '$.type') IN (2, 13)");
     for (const { id } of found) voiceChannels.add(String(id));
   }
   const refreshChannels = () => loadChannels().catch((err) => note("channels:", err?.message ?? err));
