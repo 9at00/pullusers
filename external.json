@@ -1,0 +1,8 @@
+[
+  {
+    "name": "pullusers",
+    "description": "Moves the people you pick, up to 5, to the voice channel you join",
+    "platform": "desktop",
+    "url": "pullusers.js"
+  }
+]
