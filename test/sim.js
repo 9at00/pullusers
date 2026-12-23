@@ -15,7 +15,7 @@ function world({ store = {}, status = {}, throws = false, db = ["C", "D"] } = {}
     on: (name, fn) => { w.H[name] = fn; },
     settings: { define: (spec) => (w.spec = spec, w.settings = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.default]))) },
     storage: { get: (k) => store[k] && JSON.parse(store[k]), set: (k, v) => { store[k] = JSON.stringify(v); } },
-    stores: { sql: async () => { if (!db) throw new Error("no db"); return db.map((id) => ({ id })); } },
+    stores: { sql: async (q, id) => { if (!db) throw new Error("no db"); if (q.includes("FROM users")) return w.cached?.[id.replace(/^0+/, "")] ?? []; return db.map((id) => ({ id })); } },
     here: () => ({ userId: "me", guildId: null, channelId: null }),
     sleep: (ms) => wait(ms / 10),
     log: { info() {}, warn() {}, error: (err) => { w.err = err; } },
@@ -27,7 +27,7 @@ function world({ store = {}, status = {}, throws = false, db = ["C", "D"] } = {}
       addMenuAction: (a) => { w.menu[a.label] = a; return () => delete w.menu[a.label]; },
     },
     discord: {
-      get: async (p) => R(200, { username: "u" + p.split("/").pop() }),
+      get: async (p) => { const id = p.match(/^\/users\/(\w+)\/profile\?/)?.[1]; return id && !w.down ? R(200, { user: { username: "u" + id } }) : R(403); },
       patch: async (p, body) => {
         const id = p.split("/").pop();
         w.log.push([p, body.channel_id, Date.now()]);
@@ -88,4 +88,6 @@ function world({ store = {}, status = {}, throws = false, db = ["C", "D"] } = {}
   w = world(); w.H.ready({ user: { id: "alt" } }); w.emit("a", "D"); await w.add("a"); w.emit("alt", "C"); await wait(200); assert.equal(w.ops(), "a>C"); ok("my other account is the one that joins");
   w = world(); w.emit("a", "D"); await w.add("a"); w.H.voiceStateUpdate({ guild_id: null, user_id: "me", channel_id: "DM", session_id: "s1" }); await wait(200); assert.equal(w.log.length, 0); ok("private calls are left alone");
   w = world(); w.H.voiceStateUpdate({ guild_id: "G2", user_id: "me", channel_id: "Z", session_id: "s1" }); w.emit("a", "D"); await w.add("a"); w.emit("me", "C"); w.H.voiceStateUpdate({ guild_id: "G2", user_id: "me", channel_id: null, session_id: "s1" }); await wait(200); assert.equal(w.ops(), "a>C"); ok("switching servers, with the leave reported last");
+  w = world(); w.cached = { a: [{ shown: "Ali", name: "a1" }] }; await w.add("a"); await w.add("b"); assert.deepEqual(JSON.parse(w.store.listed), { a: "Ali", b: "ub" }); ok("names from the cache, then the profile");
+  w = world(); w.down = true; await w.add("a"); assert.equal(JSON.parse(w.store.listed).a, ""); w.down = false; await w.menu["Pull list"].onPress({ id: "C" }); await wait(20); assert(w.choice.options.includes("ua")); ok("a missing name is filled in when the list opens");
 })().catch((err) => { console.log("FAIL", err); process.exit(1); });

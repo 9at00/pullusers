@@ -1,5 +1,5 @@
 // @description Moves the people you pick (up to 5) to the voice channel you join / يسحب اللي تحددهم (5 كحد أقصى) للروم الصوتي اللي تدخله
-// @version 1.0.1
+// @version 1.0.2
 // @author 9at & Claude
 // @permissions gateway discord-read discord-write
 // @platform desktop
@@ -179,18 +179,37 @@
 
   const save = () => phoenix.storage.set("listed", listed);
 
+  async function fillName(user) {
+    if (listed[user]) return;
+    const name = (await cachedName(user).catch(() => "")) || (await profileName(user).catch(() => "")) || names.get(user);
+    if (!name || !(user in listed)) return;
+    listed[user] = name;
+    save();
+  }
+
+  // From Discord's own cache on this computer
+  async function cachedName(user) {
+    const [row] = await phoenix.stores.sql(
+      `SELECT json_extract(CAST(v AS TEXT), '$.global_name') AS shown,
+        json_extract(CAST(v AS TEXT), '$.username') AS name FROM users WHERE k = ?`,
+      String(user).padStart(20, "0"));
+    return row?.shown || row?.name;
+  }
+
+  // Discord refuses /users/<id> to people, but not their profile
+  async function profileName(user) {
+    const res = await phoenix.discord.get(`/users/${user}/profile?with_mutual_guilds=false&with_mutual_friends=false`);
+    const found = res.ok ? res.json().user : null;
+    return found?.global_name || found?.username;
+  }
+
   async function add(user) {
     if (user in listed) return;
     if (ids().length >= MAX) return phoenix.ui.toast(words().full);
     listed[user] = names.get(user) ?? "";
     save();
-    if (!listed[user]) {
-      const res = await phoenix.discord.get(`/users/${user}`).catch(() => null);
-      const found = res?.ok ? res.json() : null;
-      if (!(user in listed)) return;
-      listed[user] = found?.global_name || found?.username || names.get(user) || "";
-      save();
-    }
+    await fillName(user);
+    if (!(user in listed)) return;
     phoenix.ui.toast(words().added(nameOf(user), ids().length));
   }
 
@@ -205,6 +224,7 @@
   async function showList() {
     const users = ids();
     if (!users.length) return phoenix.ui.toast(words().empty);
+    await Promise.all(users.map(fillName));
     const picked = await phoenix.ui.choose({
       title: words().title(users.length),
       options: [words().now, ...users.map(nameOf), words().close],
